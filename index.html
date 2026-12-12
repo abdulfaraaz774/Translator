@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050816">
+<meta name="description" content="Hands-free Malayalam to English translator with automatic notes.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Malayalam Translator</title>
+<meta name="claude:search" content="Hands-free Malayalam to English translator app with a 3D animated orb. It listens to Malayalam speech, shows the English translation live and saves notes automatically to Google Docs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#050816;--ink:#eef3ff;--dim:#9aa6c8;--glass:rgba(14,20,44,.62);--line:rgba(140,170,255,.16);--teal:#22e1c7;--pink:#ff4fa3}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:var(--teal)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.btn{min-height:44px;padding:10px 18px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid var(--line);text-decoration:none;display:inline-flex;align-items:center;color:var(--ink)}
+.btn.main{background:var(--teal);color:#03211d;font-weight:600;border:0}
+.btn.warn{color:#ff8fbf}
+.sheet{position:fixed;inset:0;z-index:20;display:none;background:rgba(3,6,18,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.sheet.on{display:flex}
+.panel{background:#0b1130;border:1px solid var(--line);border-radius:24px;padding:22px;width:min(560px,100%)}
+label.l{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
+select,input[type=text]{width:100%;min-height:46px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:#060b24;padding:10px 12px}
+.sw{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px;border-radius:16px;background:rgba(34,225,199,.07);border:1px solid var(--line);cursor:pointer}
+.sw span{flex:1}.sw b{display:block;font-weight:600}.sw small{color:var(--dim);font-size:13px}
+.sw input{appearance:none;-webkit-appearance:none;width:54px;height:32px;border-radius:99px;background:#26304f;position:relative;flex:none;cursor:pointer;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked{background:var(--teal)}.sw input:checked::after{transform:translateX(22px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 12px) 14px 12px}
+header h1{font-size:19px;flex:1}
+.pill{display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px;padding:6px 12px;border-radius:99px;background:var(--glass);border:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:#ff5a5a}
+.pill.listen .dot{background:var(--teal);box-shadow:0 0 10px var(--teal)}
+.pill.busy .dot{background:var(--pink);box-shadow:0 0 10px var(--pink)}
+.icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--line)}
+.icon svg{width:22px;height:22px}
+</style>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header>
+  <h1>Malayalam → English</h1>
+  <button class="pill off" id="pill" aria-label="Turn microphone on or off"><span class="dot"></span><span id="pillTxt">Mic off</span></button>
+  <button class="icon" id="notesBtn" aria-label="Notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h4"/></svg></button>
+  <button class="icon" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></button>
+</header>
+
+<style>
+#live{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:0 14px calc(env(safe-area-inset-bottom) + 14px)}
+.card{max-width:720px;margin:0 auto;background:var(--glass);border:1px solid var(--line);border-radius:24px;padding:16px 18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#interim{font-size:15px;color:var(--dim);min-height:22px;overflow-wrap:anywhere}
+#feed{max-height:34vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;margin-bottom:8px}
+.ent .meta{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dim)}
+.chip{padding:2px 8px;border-radius:99px;background:rgba(34,225,199,.15);color:var(--teal);font-weight:600}
+.ent .orig{font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+.ent .en{font-size:20px;line-height:1.3;font-weight:500;overflow-wrap:anywhere}
+.ent:last-child .en{font-size:24px}
+.typebar{display:flex;gap:8px;margin-top:10px}
+.typebar input{flex:1}
+#hint{font-size:13px;color:var(--dim);text-align:center;margin:0 0 6px}
+</style>
+<section id="live">
+  <div class="card">
+    <div id="feed" aria-live="polite"></div>
+    <div id="interim"></div>
+    <form class="typebar" id="typeForm">
+      <input type="text" id="typeIn" placeholder="Or paste Malayalam text" lang="ml" autocomplete="off">
+      <button class="btn main" type="submit">Translate</button>
+    </form>
+  </div>
+</section>
+
+<div class="sheet" id="cfgSheet" role="dialog" aria-modal="true" aria-labelledby="cfgH" style="align-items:center;justify-content:center;padding:20px">
+  <div class="panel">
+    <h2 id="cfgH" style="font-size:26px;margin-bottom:8px">Connect your backend</h2>
+    <p style="color:var(--dim);margin:0">Paste your Apps Script web app address and your APP_TOKEN. They are stored only on this phone.</p>
+    <label class="l" for="cfgUrl">Apps Script web app URL</label>
+    <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" inputmode="url">
+    <label class="l" for="cfgTok">App token</label>
+    <input type="text" id="cfgTok" autocomplete="off">
+    <button class="btn main" id="cfgSave" style="width:100%;margin-top:20px;min-height:52px;justify-content:center">Connect</button>
+    <div id="cfgMsg" style="font-size:13px;color:var(--dim);margin-top:12px"></div>
+  </div>
+</div>
+
+<style>
+#startSheet{align-items:center;justify-content:center;padding:20px}
+#startSheet h2{font-size:30px;margin-bottom:8px}
+#startSheet p{color:var(--dim);margin:0 0 6px}
+#startBtn{width:100%;margin-top:20px;font-size:18px;min-height:56px;justify-content:center}
+#modeNote{font-size:13px;color:var(--dim);margin-top:12px}
+</style>
+<div class="sheet" id="startSheet" role="dialog" aria-modal="true" aria-labelledby="startH">
+  <div class="panel">
+    <h2 id="startH">Malayalam to English</h2>
+    <p>Tap once to allow the microphone. Malayalam spoken near your phone is translated to English and written into notes in your Google Drive.</p>
+    <label class="sw"><span><b>Turn on microphone automatically</b><small>Start listening by itself every time I open the app</small></span><input type="checkbox" id="auto1" checked></label>
+    <button class="btn main" id="startBtn">Start listening</button>
+    <div id="modeNote"></div>
+  </div>
+</div>
+
+<div class="sheet" id="setSheet" role="dialog" aria-modal="true" aria-labelledby="setH" style="align-items:flex-end;justify-content:center">
+  <div class="panel" style="border-radius:24px 24px 0 0;padding-bottom:calc(env(safe-area-inset-bottom) + 22px);max-height:92vh;overflow-y:auto">
+    <h2 id="setH" style="font-size:24px">Settings</h2>
+    <div id="modeLine" style="color:var(--dim);font-size:14px;margin-top:6px"></div>
+    <label class="sw"><span><b>Turn on microphone automatically</b><small>When on, the mic starts as soon as the app opens</small></span><input type="checkbox" id="auto2" checked></label>
+    <label class="l" for="gap">Start a new note after silence of</label>
+    <select id="gap"><option value="60">1 minute</option><option value="120" selected>2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option></select>
+    <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap">
+      <button class="btn" id="toggleBtn">Turn mic off</button>
+      <button class="btn" id="newNoteBtn">New note now</button>
+      <button class="btn" id="cfgBtn">Connection</button>
+      <a class="btn" id="folderLink" href="#" target="_blank" rel="noopener">Notes folder</a>
+      <button class="btn main" id="setClose" style="margin-left:auto">Done</button>
+    </div>
+  </div>
+</div>
+
+<style>
+#notesSheet{justify-content:flex-end}
+#notesSheet .panel{border-radius:0;height:100%;width:min(520px,100%);overflow-y:auto;padding-top:calc(env(safe-area-inset-top) + 18px);padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
+.nhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.nhead h2{flex:1;font-size:22px;overflow-wrap:anywhere}
+.nitem{display:block;width:100%;text-align:left;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.04);margin-bottom:10px}
+.nitem b{display:block;font-size:16px;font-weight:600}
+.nitem span{font-size:13px;color:var(--dim)}
+.nent{padding:12px 0;border-bottom:1px solid var(--line)}
+.nent .en{font-size:17px}
+.nent .orig{font-size:14px;color:var(--dim)}
+.nent .meta{font-size:12px;color:var(--dim)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:30;background:#0b1130;border:1px solid var(--line);padding:8px 14px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+</style>
+<div class="sheet" id="notesSheet" role="dialog" aria-modal="true" aria-labelledby="notesH">
+  <div class="panel">
+    <div class="nhead"><button class="icon" id="nBack" aria-label="Back" hidden>&larr;</button><h2 id="notesH">Notes</h2><button class="btn" id="nClose">Close</button></div>
+    <div id="nBody"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('lt_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('lt_' + k, JSON.stringify(v)); } catch {} }
+};
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+let langNames; try { langNames = new Intl.DisplayNames(['en'], { type: 'language' }); } catch {}
+const langName = c => { if (!c) return ''; try { return langNames ? (langNames.of(c) || c) : c; } catch { return c.charAt(0).toUpperCase() + c.slice(1); } };
+let API = store.get('api', ''), TOKEN = store.get('token', '');
+async function gs(fn, ...args) {
+  if (!API) throw new Error('Backend not connected');
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: TOKEN, fn, args }) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d.result;
+}
+
+// ---------- Settings ----------
+const SPEECH_LANG = 'ml-IN', SRC = 'ml';   // Malayalam only
+let autoMic = store.get('autoMic', true);
+const syncUI = () => { $('auto1').checked = $('auto2').checked = autoMic; };
+syncUI();
+const onAuto = e => {
+  autoMic = e.target.checked; syncUI(); store.set('autoMic', autoMic);
+  gs('setSetting', 'AUTO_MIC', autoMic ? 'on' : 'off').catch(() => {});
+  toast(autoMic ? 'Microphone will turn on automatically when the app opens' : 'Auto microphone is off. Tap the mic button to start');
+};
+$('auto1').onchange = onAuto; $('auto2').onchange = onAuto;
+$('gap').value = store.get('gap', 120); $('gap').onchange = e => store.set('gap', +e.target.value);
+
+// ---------- 3D scene ----------
+let level = 0, target = 0, state = 'off';
+if (window.THREE) { // 3D view is optional: the app keeps working if it cannot load
+const COLORS = { off: 0x3b6cff, listen: 0x22e1c7, busy: 0xff4fa3 };
+const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x050816, 0.06);
+const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+scene.add(new THREE.AmbientLight(0x334477, 0.9));
+const key = new THREE.PointLight(0x22e1c7, 2.2, 30); key.position.set(3, 3, 5); scene.add(key);
+const rim = new THREE.PointLight(0xff4fa3, 1.6, 30); rim.position.set(-4, -2, -2); scene.add(rim);
+const geo = new THREE.IcosahedronGeometry(1.35, 5);
+const base = geo.attributes.position.array.slice();
+const core = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x0d1a4a, emissive: 0x0a1640, shininess: 90, flatShading: true }));
+const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: COLORS.off, wireframe: true, transparent: true, opacity: 0.35 }));
+const orb = new THREE.Group(); orb.add(core, wire); scene.add(orb);
+const halo = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.015, 8, 160), new THREE.MeshBasicMaterial({ color: COLORS.off, transparent: true, opacity: 0.6 }));
+halo.rotation.x = 1.25; scene.add(halo);
+const halo2 = halo.clone(); halo2.material = halo.material.clone(); halo2.scale.setScalar(1.25); halo2.rotation.x = 1.9; scene.add(halo2);
+const N = 1600, pPos = new Float32Array(N * 3);
+for (let i = 0; i < N; i++) {
+  const r = 2.8 + Math.random() * 5, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+  pPos[i*3] = r * Math.sin(ph) * Math.cos(th); pPos[i*3+1] = r * Math.cos(ph) * 0.6; pPos[i*3+2] = r * Math.sin(ph) * Math.sin(th);
+}
+const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+const dust = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x8fb0ff, size: 0.03, transparent: true, opacity: 0.75 }));
+scene.add(dust);
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); cam.aspect = w / h;
+  const tall = h > w;
+  cam.position.set(0, 0.4, tall ? 8.2 : 6.2);
+  cam.lookAt(0, tall ? -1.5 : -0.3, 0); cam.updateProjectionMatrix();   // lifts the orb above the text card
+}
+addEventListener('resize', resize); resize();
+const col = new THREE.Color(COLORS.off), tmp = new THREE.Color();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(ms) {
+  const t = ms / 1000;
+  level += (target - level) * 0.15; target *= 0.92;
+  const pos = geo.attributes.position.array, amp = 0.05 + level * 0.55;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = base[i], y = base[i+1], z = base[i+2];
+    const d = 1 + amp * (Math.sin(x * 3 + t * 2.1) * Math.sin(y * 3.3 + t * 1.7) * Math.sin(z * 2.7 + t * 1.3));
+    pos[i] = x * d; pos[i+1] = y * d; pos[i+2] = z * d;
+  }
+  geo.attributes.position.needsUpdate = true;
+  tmp.setHex(COLORS[state] || COLORS.off); col.lerp(tmp, 0.06);
+  wire.material.color.copy(col); halo.material.color.copy(col); halo2.material.color.copy(col);
+  key.color.copy(col); core.material.emissive.copy(col).multiplyScalar(0.12 + level * 0.4);
+  if (!reduce) { orb.rotation.y = t * 0.25; orb.rotation.x = Math.sin(t * 0.3) * 0.2; halo.rotation.z = t * 0.4; halo2.rotation.z = -t * 0.25; dust.rotation.y = t * 0.03; }
+  orb.scale.setScalar(1 + level * 0.18);
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+function setState(s, txt) { state = s; $('pill').className = 'pill ' + s; $('pillTxt').textContent = txt; }
+
+// ---------- Notes (saved to Google Docs + Sheet via Apps Script) ----------
+let cur = store.get('cur', null), saveQ = Promise.resolve();
+const fmtDate = ts => new Date(ts).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function newNote() { cur = { docId: null, url: '', title: '', updated: Date.now(), langs: [], entries: [] }; store.set('cur', cur); return cur; }
+function addEntry(e) {
+  const gap = (+$('gap').value || 120) * 1000;
+  if (!cur || Date.now() - cur.updated > gap) newNote();
+  const note = cur;
+  note.entries.push(e); note.entries.sort((a, b) => a.t - b.t); note.updated = Date.now();
+  if (e.lang && !note.langs.includes(e.lang)) note.langs.push(e.lang);
+  if (!note.title) { const w = e.english.split(/\s+/); note.title = w.slice(0, 7).join(' ') + (w.length > 7 ? '…' : ''); }
+  note.entries = note.entries.slice(-30); store.set('cur', note); renderFeed();
+  saveQ = saveQ.then(() => gs('saveEntry', note.docId, note.title, Object.assign({ langName: langName(e.lang) }, e)))
+    .then(r => { note.docId = r.noteId; note.url = r.url; if (note === cur) store.set('cur', note); })
+    .catch(err => toast('Note not saved: ' + (err && err.message || 'connection problem')));
+}
+function renderFeed() {
+  const ents = cur ? cur.entries.slice(-4) : [];
+  $('feed').innerHTML = ents.length ? ents.map(e => `<div class="ent"><div class="meta"><span class="chip">${esc(langName(e.lang) || '…')}</span>${esc(new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</div>${e.lang !== 'en' ? `<div class="orig">${esc(e.original)}</div>` : ''}<div class="en">${esc(e.english)}</div></div>`).join('')
+    : '<p id="hint">Speak Malayalam near the phone. English appears here and is saved to your notes.</p>';
+  $('feed').scrollTop = 1e6;
+}
+
+let list = [], openNote = null, delArm = null;
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return toast('Copied'); } catch {}
+  const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('Copied'); } catch { toast('Copy not allowed here'); }
+  ta.remove();
+}
+function renderNotes(entries) {
+  const body = $('nBody'); $('nBack').hidden = !openNote;
+  if (!openNote) {
+    $('notesH').textContent = 'Notes';
+    body.innerHTML = list.length ? list.map(n => `<button class="nitem" data-id="${esc(n.id)}"><b>${esc(n.title)}</b><span>${esc(fmtDate(n.updated))}</span></button>`).join('')
+      : '<p style="color:var(--dim)">No notes yet. They are created automatically as speech is translated.</p>';
+    return;
+  }
+  const n = openNote;
+  $('notesH').textContent = n.title;
+  if (!entries) { body.innerHTML = '<p style="color:var(--dim)">Loading…</p>'; return; }
+  body.innerHTML = `<div class="acts"><a class="btn" href="${esc(n.url)}" target="_blank" rel="noopener">Open in Google Docs</a><button class="btn" id="nCopy">Copy English</button><button class="btn warn" id="nDel">${delArm === n.id ? 'Tap again to delete' : 'Delete'}</button></div>` +
+    (entries.length ? entries.map(e => `<div class="nent"><div class="meta">${esc(new Date(e.t).toLocaleTimeString())} · ${esc(langName(e.lang))}</div>${e.lang !== 'en' ? `<div class="orig">${esc(e.original)}</div>` : ''}<div class="en">${esc(e.english)}</div></div>`).join('') : '<p style="color:var(--dim)">No lines in this note.</p>');
+  $('nCopy').onclick = () => copyText(entries.map(e => e.english).join('\n'));
+  $('nDel').onclick = async () => {
+    if (delArm !== n.id) { delArm = n.id; renderNotes(entries); setTimeout(() => { if (delArm === n.id) { delArm = null; if (openNote === n) renderNotes(entries); } }, 3000); return; }
+    delArm = null;
+    try { await gs('deleteNote', n.id); toast('Deleted'); } catch { toast('Could not delete'); }
+    if (cur && cur.docId === n.id) { cur = null; store.set('cur', null); renderFeed(); }
+    list = list.filter(x => x.id !== n.id); openNote = null; renderNotes();
+  };
+}
+$('nBody').onclick = async e => {
+  const b = e.target.closest('.nitem'); if (!b) return;
+  openNote = list.find(x => x.id === b.dataset.id); renderNotes();
+  try { renderNotes(await gs('getNote', openNote.id)); } catch { toast('Could not load note'); }
+};
+$('notesBtn').onclick = async () => {
+  openNote = null; $('nBody').innerHTML = '<p style="color:var(--dim)">Loading…</p>'; $('notesSheet').classList.add('on');
+  try { list = await gs('listNotes'); } catch { toast('Could not load notes'); }
+  renderNotes();
+};
+$('nClose').onclick = () => $('notesSheet').classList.remove('on');
+$('nBack').onclick = () => { openNote = null; renderNotes(); };
+
+// ---------- Translation ----------
+async function translateText(text, t = Date.now()) {
+  text = text.trim(); if (!text) return;
+  setState('busy', 'Translating');
+  try { const r = await gs('translateText', text, SRC); if (r.english) addEntry({ t, lang: SRC, original: text, english: r.english }); }
+  catch { toast('Translation failed, check connection'); }
+  if (!pending) setState(running ? 'listen' : 'off', running ? 'Listening' : 'Mic off');
+}
+$('typeForm').onsubmit = e => { e.preventDefault(); const v = $('typeIn').value; $('typeIn').value = ''; translateText(v); };
+
+// ---------- Listening engines ----------
+let running = false, pending = 0;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// A) Phone's own speech engine (pick language)
+let rec = null;
+function startDevice() {
+  if (!SR) { toast('Speech recognition needs Chrome or the Google app on this phone.'); return false; }
+  rec = new SR(); rec.lang = SPEECH_LANG; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) { $('interim').textContent = ''; translateText(r[0].transcript); } else interim += r[0].transcript;
+    }
+    if (interim) { $('interim').textContent = interim; target = Math.min(1, target + 0.5); }
+  };
+  rec.onspeechstart = () => { target = 0.7; };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stopEngine(true); showStart('Microphone blocked. Allow it for this page, then tap Start.'); } };
+  rec.onend = () => { if (running && !document.hidden) setTimeout(() => { try { rec && rec.start(); } catch {} }, 250); };
+  try { rec.start(); return true; } catch { return false; }
+}
+
+// ---------- Mic on / off ----------
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch {} }
+async function startEngine() {
+  if (running) return true;
+  let ok = false;
+  try { ok = startDevice(); } catch { ok = false; }
+  if (!ok) { stopEngine(true); return false; }
+  running = true; store.set('granted', true); setState('listen', 'Listening'); keepAwake();
+  $('toggleBtn').textContent = 'Turn mic off';
+  return true;
+}
+function stopEngine(quiet) {
+  running = false;
+  try { rec && rec.abort(); } catch {} rec = null;
+  setState('off', 'Mic off'); $('toggleBtn').textContent = 'Turn mic on';
+  if (!quiet) toast('Microphone off');
+}
+let userStopped = false;
+async function micToggle() {
+  if (running) { userStopped = true; return stopEngine(); }
+  userStopped = false;
+  if (!(await startEngine())) showStart('Could not start the microphone. Allow it for this page, then tap Start.');
+}
+$('pill').onclick = micToggle;
+$('toggleBtn').onclick = micToggle;
+function showStart(msg) { $('startSheet').classList.add('on'); if (msg) $('modeNote').textContent = msg; }
+$('startBtn').onclick = async () => {
+  $('startSheet').classList.remove('on');
+  if (!(await startEngine())) showStart('Could not start the microphone. Allow it for this page, then try again.');
+};
+$('newNoteBtn').onclick = () => { newNote(); renderFeed(); toast('New note started'); };
+$('setBtn').onclick = () => $('setSheet').classList.add('on');
+$('setClose').onclick = () => $('setSheet').classList.remove('on');
+for (const s of document.querySelectorAll('.sheet')) s.addEventListener('click', e => { if (e.target === s && s.id !== 'startSheet' && s.id !== 'cfgSheet') s.classList.remove('on'); });
+
+// Come back to the screen -> resume automatically if auto mic is on
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  keepAwake();
+  if (autoMic && !running && !userStopped) await startEngine();
+});
+
+// ---------- Boot ----------
+$('modeLine').textContent = 'Listens for Malayalam and translates it to English. Free.';
+$('modeNote').textContent = 'Uses your phone\'s built-in Malayalam speech recognition.';
+
+function showCfg(msg) {
+  $('cfgUrl').value = API; $('cfgTok').value = TOKEN; $('cfgMsg').textContent = msg || '';
+  $('cfgSheet').classList.add('on');
+}
+$('cfgBtn').onclick = () => { $('setSheet').classList.remove('on'); showCfg(); };
+$('cfgSave').onclick = async () => {
+  const u = $('cfgUrl').value.trim(), t = $('cfgTok').value.trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { $('cfgMsg').textContent = 'That does not look like an Apps Script web app URL (it should end in /exec).'; return; }
+  API = u; TOKEN = t; $('cfgMsg').textContent = 'Checking…';
+  try { await gs('getConfig'); store.set('api', API); store.set('token', TOKEN); $('cfgSheet').classList.remove('on'); boot(); }
+  catch (e) { $('cfgMsg').textContent = 'Could not connect: ' + e.message; }
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+async function boot() {
+  if (!API) return showCfg();
+  if (cur && Date.now() - cur.updated > (+$('gap').value || 120) * 1000) cur = null;
+  renderFeed();
+  let cfg = { autoMic: autoMic };
+  try { cfg = await gs('getConfig'); }
+  catch (e) { if (/token|APP_TOKEN/i.test(e.message)) return showCfg(e.message); toast('Could not reach your backend. Check internet.'); }
+  autoMic = cfg.autoMic;
+  store.set('autoMic', autoMic); syncUI();
+  if (cfg.folderUrl) $('folderLink').href = cfg.folderUrl;
+  if (autoMic && store.get('granted', false)) {
+    if (!(await startEngine())) showStart('Tap Start to turn the microphone on.');   // hands-free start
+  } else if (autoMic) showStart();                                                     // first time: one tap to allow mic
+  else setState('off', 'Mic off');                                                     // auto mic is off: tap the mic button
+}
+boot();
+}
+</script>
+</body>
+</html>
